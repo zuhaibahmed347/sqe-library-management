@@ -13,7 +13,7 @@ Every error body has the shape ``{"error": "<message>"}``.
 import os
 import time
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 from src.library import Book, Library, Member, fine_tier
 
@@ -61,6 +61,11 @@ def create_app(config=None):
         """Return the JSON object in the request body, or None if it is unusable."""
         body = request.get_json(silent=True)
         return body if isinstance(body, dict) else None
+
+    # ------------------------------------------------------------------ UI
+    @app.get("/")
+    def index():
+        return send_from_directory(os.path.join(WEBAPP_DIR, "templates"), "index.html")
 
     # --------------------------------------------------------------- books
     @app.post("/books")
