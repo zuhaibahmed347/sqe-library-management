@@ -1,4 +1,5 @@
 flask
 requests
+selenium
 pytest
 pytest-cov

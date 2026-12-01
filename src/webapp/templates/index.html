@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LibraryHub Catalog</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+    form { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: .5rem; margin-bottom: 1rem; }
+    input { padding: .45rem; border: 1px solid #9aa5b1; border-radius: 4px; }
+    button { padding: .45rem .9rem; border: 0; border-radius: 4px; background: #2563eb; color: #fff; cursor: pointer; }
+    #message { min-height: 1.5rem; margin: .75rem 0; font-weight: 600; }
+    #message.error { color: #b42318; }
+    #message.success { color: #067647; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #e4e7eb; }
+    .member { margin-bottom: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>LibraryHub Catalog</h1>
+
+  <form id="add-form" novalidate>
+    <input id="title-input"  placeholder="Title"  aria-label="Title">
+    <input id="isbn-input"   placeholder="ISBN (13 digits)" aria-label="ISBN">
+    <input id="author-input" placeholder="Author" aria-label="Author">
+    <input id="copies-input" placeholder="Copies" aria-label="Copies" type="number" min="1">
+    <button id="add-btn" type="submit">Add Book</button>
+  </form>
+
+  <div class="member">
+    <label>Member ID <input id="member-input" value="m1" aria-label="Member ID"></label>
+  </div>
+
+  <div id="message" role="status" aria-live="polite"></div>
+
+  <table id="catalog">
+    <thead><tr><th>Title</th><th>ISBN</th><th>Author</th><th>Available</th><th></th></tr></thead>
+    <tbody id="catalog-body"></tbody>
+  </table>
+
+<script>
+  // Count every request sent to the API. UI tests read this to prove that
+  // client-side validation blocked a request ("does not call the API").
+  window.apiCallCount = 0;
+
+  async function api(method, path, body) {
+    window.apiCallCount += 1;
+    const options = { method, headers: {} };
+    if (body !== undefined) {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+    const response = await fetch(path, options);
+    const data = await response.json();
+    return { ok: response.ok, status: response.status, data };
+  }
+
+  function showMessage(text, kind) {
+    const el = document.getElementById('message');
+    el.textContent = text;
+    el.className = kind;
+    el.dataset.kind = kind;
+  }
+
+  function renderRow(book) {
+    const tbody = document.getElementById('catalog-body');
+    const existing = document.getElementById('row-' + book.isbn);
+    const row = existing || document.createElement('tr');
+    row.id = 'row-' + book.isbn;
+    row.innerHTML = '';
+    for (const [cls, value] of [['title', book.title], ['isbn', book.isbn], ['author', book.author]]) {
+      const td = document.createElement('td');
+      td.className = cls;
+      td.textContent = value;
+      row.appendChild(td);
+    }
+    const copies = document.createElement('td');
+    copies.className = 'available';
+    copies.id = 'copies-' + book.isbn;
+    copies.textContent = book.available_copies;
+    row.appendChild(copies);
+
+    const action = document.createElement('td');
+    const button = document.createElement('button');
+    button.id = 'borrow-' + book.isbn;
+    button.textContent = 'Borrow';
+    button.addEventListener('click', () => borrow(book.isbn));
+    action.appendChild(button);
+    row.appendChild(action);
+
+    if (!existing) tbody.appendChild(row);
+  }
+
+  async function loadBooks() {
+    const result = await api('GET', '/books');
+    if (result.ok) result.data.forEach(renderRow);
+  }
+
+  document.getElementById('add-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const title = document.getElementById('title-input').value.trim();
+    const isbn = document.getElementById('isbn-input').value.trim();
+    const author = document.getElementById('author-input').value.trim();
+    const copies = Number(document.getElementById('copies-input').value);
+
+    // Client-side validation: no API call when the form is invalid.
+    if (!title)  return showMessage('Title is required', 'error');
+    if (!isbn)   return showMessage('ISBN is required', 'error');
+    if (!author) return showMessage('Author is required', 'error');
+    if (!Number.isInteger(copies) || copies < 1) return showMessage('Copies must be a whole number of at least 1', 'error');
+
+    const result = await api('POST', '/books', { title, isbn, author, total_copies: copies });
+    if (!result.ok) return showMessage(result.data.error, 'error');
+    renderRow(result.data);
+    showMessage('Added "' + result.data.title + '"', 'success');
+    document.getElementById('add-form').reset();
+  });
+
+  async function borrow(isbn) {
+    const memberId = document.getElementById('member-input').value.trim();
+    if (!memberId) return showMessage('Member ID is required', 'error');
+
+    // The UI blocks a borrow it already knows will fail (no API call).
+    const shown = Number(document.getElementById('copies-' + isbn).textContent);
+    if (shown === 0) return showMessage('No copies available', 'error');
+
+    const result = await api('POST', '/members/' + encodeURIComponent(memberId) + '/borrow', { isbn });
+    if (!result.ok) return showMessage(result.data.error, 'error');
+    document.getElementById('copies-' + isbn).textContent = result.data.available_copies;
+    showMessage('Borrowed ' + isbn, 'success');
+  }
+
+  loadBooks();
+</script>
+</body>
+</html>
