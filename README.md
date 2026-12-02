@@ -101,6 +101,10 @@ pytest.ini                test paths, markers, coverage gate
 
 Work is done on feature branches and merged through pull requests (`feature/...`, `fix/...`). A GitHub Actions workflow is not set up yet; running `pytest` locally is the current quality gate.
 
+## GradeBook labs (`gradebook-python/`, `gradebook-api-java/`)
+
+The same Lab 12 / Lab 13 work was also done for GradeBook: a Flask API with pytest tests and Selenium UI tests in `gradebook-python/`, and a Spring Boot + REST Assured API in `gradebook-api-java/`. Each folder has its own README and is run on its own (`cd` into it first).
+
 ## Known limitations
 
 - `Library.borrow_book` only counts loans per member: it does not check that the ISBN exists, does not check available copies, and does not decrement stock. The API layer performs these checks itself (see `docs/api-exploration.md`).
