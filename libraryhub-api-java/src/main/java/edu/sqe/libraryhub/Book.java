@@ -1,5 +1,7 @@
 package edu.sqe.libraryhub;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 public class Book {
     private final String isbn;
     private final String title;
@@ -18,6 +20,7 @@ public class Book {
     public String getIsbn() { return isbn; }
     public String getTitle() { return title; }
     public String getAuthor() { return author; }
+    @JsonIgnore   // internal field: not part of the API contract (Book JSON has exactly 4 fields)
     public int getTotalCopies() { return totalCopies; }
     public int getAvailableCopies() { return availableCopies; }
     public void setAvailableCopies(int n) { this.availableCopies = n; }
