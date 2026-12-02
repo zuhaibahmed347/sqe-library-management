@@ -1,5 +1,6 @@
 package edu.sqe.gradebook;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +16,7 @@ public class Student {
 
     public String getStudentId() { return studentId; }
     public String getName() { return name; }
+    @JsonIgnore   // internal data: not part of the API contract (Student JSON has exactly 3 fields)
     public List<Integer> getScores() { return scores; }
     public void addScore(int score) { scores.add(score); }
 
