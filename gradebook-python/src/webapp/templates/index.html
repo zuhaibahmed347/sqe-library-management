@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GradeBook</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+    form { display: grid; grid-template-columns: 2fr 1fr auto; gap: .5rem; margin-bottom: 1rem; }
+    input { padding: .45rem; border: 1px solid #9aa5b1; border-radius: 4px; }
+    button { padding: .45rem .9rem; border: 0; border-radius: 4px; background: #2563eb; color: #fff; cursor: pointer; }
+    #message { min-height: 1.5rem; margin: .75rem 0; font-weight: 600; }
+    #message.error { color: #b42318; }
+    #message.success { color: #067647; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #e4e7eb; }
+    td.score-cell { display: flex; gap: .4rem; }
+    td.score-cell input { width: 5rem; }
+  </style>
+</head>
+<body>
+  <h1>GradeBook</h1>
+
+  <form id="add-form" novalidate>
+    <input id="name-input"    placeholder="Student name" aria-label="Student name">
+    <input id="rollno-input"  placeholder="Roll no" aria-label="Roll number" type="number" min="1">
+    <button id="add-btn" type="submit">Add Student</button>
+  </form>
+
+  <div id="message" role="status" aria-live="polite"></div>
+
+  <table id="students">
+    <thead><tr><th>Name</th><th>Roll no</th><th>Average</th><th>Add score</th></tr></thead>
+    <tbody id="students-body"></tbody>
+  </table>
+
+<script>
+  // Every request to the API is counted so UI tests can prove that client-side
+  // validation blocked a call ("does not call the API").
+  window.apiCallCount = 0;
+  const MAX_SCORES = 6;
+
+  async function api(method, path, body) {
+    window.apiCallCount += 1;
+    const options = { method, headers: {} };
+    if (body !== undefined) {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+    const response = await fetch(path, options);
+    const data = await response.json();
+    return { ok: response.ok, status: response.status, data };
+  }
+
+  function showMessage(text, kind) {
+    const el = document.getElementById('message');
+    el.textContent = text;
+    el.className = kind;
+    el.dataset.kind = kind;
+  }
+
+  // Always show two decimals so 80 is displayed as 80.00 (JS would print 80.0 as "80").
+  function formatAverage(value) {
+    return Number(value).toFixed(2);
+  }
+
+  function renderRow(student) {
+    const tbody = document.getElementById('students-body');
+    const existing = document.getElementById('row-' + student.roll_no);
+    const row = existing || document.createElement('tr');
+    row.id = 'row-' + student.roll_no;
+    if (!existing) row.dataset.count = '0';
+    row.innerHTML = '';
+
+    for (const [cls, value] of [['name', student.name], ['roll', student.roll_no]]) {
+      const td = document.createElement('td');
+      td.className = cls;
+      td.textContent = value;
+      row.appendChild(td);
+    }
+    const avg = document.createElement('td');
+    avg.className = 'average';
+    avg.id = 'average-' + student.roll_no;
+    avg.textContent = formatAverage(student.average);
+    row.appendChild(avg);
+
+    const cell = document.createElement('td');
+    cell.className = 'score-cell';
+    const input = document.createElement('input');
+    input.id = 'score-input-' + student.roll_no;
+    input.type = 'number';
+    input.placeholder = 'Score';
+    input.setAttribute('aria-label', 'Score for ' + student.name);
+    const button = document.createElement('button');
+    button.id = 'score-btn-' + student.roll_no;
+    button.textContent = 'Add';
+    button.addEventListener('click', () => addScore(student.roll_no));
+    cell.appendChild(input);
+    cell.appendChild(button);
+    row.appendChild(cell);
+
+    if (!existing) tbody.appendChild(row);
+  }
+
+  async function loadStudents() {
+    const result = await api('GET', '/students');
+    if (result.ok) result.data.forEach(renderRow);
+  }
+
+  document.getElementById('add-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = document.getElementById('name-input').value.trim();
+    const rollRaw = document.getElementById('rollno-input').value.trim();
+    const rollNo = Number(rollRaw);
+
+    // Client-side validation: no API call when the form is invalid.
+    if (!name) return showMessage('Name is required', 'error');
+    if (!rollRaw || !Number.isInteger(rollNo) || rollNo < 1) {
+      return showMessage('Roll no must be a positive whole number', 'error');
+    }
+
+    const result = await api('POST', '/students', { name, roll_no: rollNo });
+    if (!result.ok) return showMessage(result.data.error, 'error');
+    renderRow(result.data);
+    showMessage('Added ' + result.data.name, 'success');
+    document.getElementById('add-form').reset();
+  });
+
+  async function addScore(rollNo) {
+    const row = document.getElementById('row-' + rollNo);
+    const input = document.getElementById('score-input-' + rollNo);
+    const raw = input.value.trim();
+    const score = Number(raw);
+    if (!raw || Number.isNaN(score)) return showMessage('Enter a numeric score', 'error');
+    if (score < 0 || score > 100) return showMessage('Score must be between 0 and 100', 'error');
+
+    // The UI blocks an add it already knows will fail (no API call).
+    if (Number(row.dataset.count) >= MAX_SCORES) {
+      return showMessage('Score limit reached (6 per student)', 'error');
+    }
+
+    const result = await api('POST', '/students/' + rollNo + '/scores', { score });
+    if (!result.ok) return showMessage(result.data.error, 'error');
+    row.dataset.count = String(result.data.count);
+    document.getElementById('average-' + rollNo).textContent = formatAverage(result.data.average);
+    input.value = '';
+    showMessage('Added score ' + score, 'success');
+  }
+
+  loadStudents();
+</script>
+</body>
+</html>
